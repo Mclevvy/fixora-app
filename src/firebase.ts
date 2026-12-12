@@ -5,7 +5,7 @@ import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDgsCAYNW0GYuhKCBpjEMq6tks_e9yarQI",
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: "fixora-app-57df9.firebaseapp.com",
   projectId: "fixora-app-57df9",
   storageBucket: "fixora-app-57df9.firebasestorage.app",
