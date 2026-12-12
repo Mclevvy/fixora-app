@@ -86,9 +86,6 @@ const ChatRoom: React.FC<{ bookingId: string }> = ({ bookingId }) => {
     loadBookingInfo();
 
     const unsubscribe = subscribeToChat(bookingId, (msgs) => {
-      // ✅ DEBUG LOG: Tingnan sa console (F12) kung may pumapasok na messages
-      console.log(`📩 [Customer Chat] Received ${msgs.length} messages for booking: ${bookingId}`, msgs);
-      
       setMessages(msgs);
       setIsLoading(false);
       setTimeout(() => {
