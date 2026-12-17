@@ -1,6 +1,6 @@
 // src/api/firebaseService.ts
 import {
-  collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, setDoc, query, where, orderBy, onSnapshot,
+  collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, setDoc, query, where, orderBy, onSnapshot, Timestamp,
 } from 'firebase/firestore';
 import {
   EmailAuthProvider, reauthenticateWithCredential, updatePassword, sendPasswordResetEmail,
@@ -245,27 +245,38 @@ export const subscribeToChat = (
   bookingId: string,
   callback: (messages: ChatMessage[]) => void
 ) => {
-  const q = query(
-    collection(db, 'chats'),
-    where('bookingId', '==', bookingId)
-  );
+  const uid = auth.currentUser?.uid;
+  if (!uid) return () => {};
 
-  return onSnapshot(
-    q, 
-    (snapshot) => {
-      const messages = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      })) as ChatMessage[];
-      
-      messages.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-      
-      callback(messages);
-    },
-    (error) => {
-      console.error("❌ Firestore Chat Subscription Error:", error.message);
-    }
-  );
+  // Two listeners constrained by senderId / receiverId so firestore.rules can verify participation per message.
+  const messages = new Map<string, ChatMessage>();
+  const listen = (field: 'senderId' | 'receiverId') => {
+    const q = query(
+      collection(db, 'chats'),
+      where('bookingId', '==', bookingId),
+      where(field, '==', uid)
+    );
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'removed') messages.delete(change.doc.id);
+          else messages.set(change.doc.id, { id: change.doc.id, ...change.doc.data() } as ChatMessage);
+        });
+        const list = Array.from(messages.values()).sort(
+          (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+        );
+        callback(list);
+      },
+      (error) => {
+        console.error("❌ Firestore Chat Subscription Error:", error.message);
+      }
+    );
+  };
+
+  const unsubSender = listen('senderId');
+  const unsubReceiver = listen('receiverId');
+  return () => { unsubSender(); unsubReceiver(); };
 };
 
 // ============ REAL-TIME BOOKINGS ============
@@ -514,7 +525,8 @@ export const updateUserAccountStatus = async (
   if (status === 'suspended' && daysToSuspend > 0) {
     const until = new Date();
     until.setDate(until.getDate() + daysToSuspend);
-    data.suspendUntil = until.toISOString();
+    // Timestamp (not ISO string) so firestore.rules can compare it to request.time for expired-suspension self-reactivation.
+    data.suspendUntil = Timestamp.fromDate(until);
   } else {
     data.suspendUntil = null; 
   }

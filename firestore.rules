@@ -25,9 +25,12 @@ service cloud.firestore {
     }
 
     // ---------- users ----------
-    // App queries: getUserProfile (get own), getAllUsers (admin list), getAllMechanics (signed-in list where role == 'mechanic').
+    // App queries: getUserProfile (own doc or a booking's mechanic profile), getAllUsers (admin list),
+    // getAllMechanics (signed-in list where role == 'mechanic').
     match /users/{uid} {
-      allow get: if isOwner(uid) || isAdmin();
+      // Single-doc reads by uid are needed for a booking's mechanic profile (BookingDetail / CustomerChat / AdminUsers);
+      // listing stays restricted below.
+      allow get: if isSignedIn();
       allow list: if isAdmin();
       allow list: if isSignedIn() && resource.data.role == 'mechanic';
       // Self-registration: own doc only, non-admin role only, active by default.
@@ -40,6 +43,17 @@ service cloud.firestore {
       // Own profile fields only; role/accountStatus/isActive/suspendUntil changes require an admin.
       allow update: if isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName', 'phone', 'profileImage', 'updatedAt']);
+      // Narrow self-reactivation of an *expired* suspension (AuthContext.validateUserStatus): suspendUntil is written as a
+      // Timestamp by updateUserAccountStatus, must already be in the past, and only the three fields that flow writes may change.
+      // Legacy suspensions stored as ISO strings cannot be compared to request.time and need an admin to reactivate.
+      allow update: if isOwner(uid)
+        && resource.data.accountStatus == 'suspended'
+        && resource.data.suspendUntil is timestamp
+        && resource.data.suspendUntil < request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accountStatus', 'suspendUntil', 'isActive'])
+        && request.resource.data.accountStatus == 'active'
+        && request.resource.data.isActive == true
+        && request.resource.data.suspendUntil == null;
       allow update: if isAdmin();
       allow delete: if isAdmin();
     }
@@ -91,25 +105,32 @@ service cloud.firestore {
 
     // ---------- reviews ----------
     // App queries: addDoc + list where('mechanicId','==',x) to compute the average. No list-all UI.
+    // A review is only accepted for a completed booking owned by the reviewer and assigned to the reviewed mechanic
+    // (CustomerBookings only shows the Review button when booking.status === 'completed').
     match /reviews/{reviewId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.mechanicId is string
+        && request.resource.data.bookingId is string
         && request.resource.data.rating is number
         && request.resource.data.rating >= 1
         && request.resource.data.rating <= 5
-        && request.resource.data.keys().hasAll(['customerId', 'customerName', 'mechanicId', 'bookingId', 'rating', 'comment', 'createdAt']);
+        && request.resource.data.keys().hasAll(['customerId', 'customerName', 'mechanicId', 'bookingId', 'rating', 'comment', 'createdAt'])
+        && exists(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId))
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.customerId == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.mechanicId == request.resource.data.mechanicId
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.status == 'completed';
       allow update, delete: if isAdmin();
     }
 
     // ---------- chats ----------
-    // Queries: where('bookingId','==',id) for both chat screens, where('receiverId','==',me) for notifications.
-    // shortcut: Firestore cannot filter list results by rule, so any signed-in user can list chats. Moving messages to
-    // chats/{bookingId}/messages with a participant check on the parent booking would close this; requires client query changes.
+    // Queries: subscribeToChat uses two listeners, where('bookingId','==',id) + where('senderId'|'receiverId','==',me);
+    // NotificationContext uses where('receiverId','==',me). Each list allow below is matched by one of those queries.
     match /chats/{messageId} {
       allow get: if isOwner(resource.data.senderId) || isOwner(resource.data.receiverId) || isAdmin();
-      allow list: if isSignedIn();
+      allow list: if isSignedIn() && resource.data.senderId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.receiverId == request.auth.uid;
       allow create: if isSignedIn()
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.receiverId is string

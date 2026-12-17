@@ -1,4 +1,6 @@
 // src/types/index.ts
+import type { Timestamp } from 'firebase/firestore';
+
 export type UserRole = 'customer' | 'mechanic' | 'admin';
 
 export interface User {
@@ -13,7 +15,7 @@ export interface User {
   
   // ✅ BAGONG DAGDAG PARA SA ADMIN MODERATION
   accountStatus?: 'active' | 'suspended' | 'blocked';
-  suspendUntil?: string; 
+  suspendUntil?: string | Timestamp;
   statusReason?: string; 
 }
 

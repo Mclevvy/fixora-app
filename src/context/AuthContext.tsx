@@ -52,7 +52,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     
     if (status === 'suspended') {
       const now = new Date();
-      const suspendUntil = userData.suspendUntil ? new Date(userData.suspendUntil) : null;
+      // New suspensions store a Firestore Timestamp; legacy docs may still hold an ISO string.
+      const rawSuspendUntil = userData.suspendUntil;
+      const suspendUntil = rawSuspendUntil
+        ? (typeof rawSuspendUntil === 'string' ? new Date(rawSuspendUntil) : rawSuspendUntil.toDate())
+        : null;
       
       if (suspendUntil && suspendUntil > now) {
         await signOut(auth);
