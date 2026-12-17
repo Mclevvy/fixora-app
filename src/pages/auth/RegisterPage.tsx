@@ -17,7 +17,6 @@ import {
   logoGoogle,
   constructOutline,
   personCircleOutline,
-  shieldOutline,
   cashOutline,
   buildOutline,
 } from 'ionicons/icons';
@@ -32,7 +31,7 @@ const RegisterPage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState<'customer' | 'mechanic' | 'admin'>('customer');
+  const [role, setRole] = useState<'customer' | 'mechanic'>('customer');
   
   const [specialization, setSpecialization] = useState('General Repair');
   const [hourlyRate, setHourlyRate] = useState('250');
@@ -133,13 +132,6 @@ const RegisterPage: React.FC = () => {
               >
                 <IonIcon icon={constructOutline} />
                 <span>Mechanic</span>
-              </div>
-              <div
-                className={`role-option ${role === 'admin' ? 'active' : ''}`}
-                onClick={() => setRole('admin')}
-              >
-                <IonIcon icon={shieldOutline} />
-                <span>Admin</span>
               </div>
             </div>
 

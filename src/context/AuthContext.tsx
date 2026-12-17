@@ -33,6 +33,10 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Self-registration can only ever produce a non-admin role; admin is granted server-side (firestore.rules).
+const selfRegisterRole = (role: string): 'customer' | 'mechanic' =>
+  role === 'mechanic' ? 'mechanic' : 'customer';
+
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -128,12 +132,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       // ✅ CHECK STATUS BAGO PAYAGAN MAKAPASOK
       userData = await validateUserStatus(userData);
     } else {
+      const safeRole = selfRegisterRole(role);
       userData = {
         id: firebaseUser.uid,
         email: firebaseUser.email || '',
         fullName: firebaseUser.displayName || 'User',
         phone: '',
-        role: role as any,
+        role: safeRole,
         profileImage: firebaseUser.photoURL || undefined,
         createdAt: new Date().toISOString(),
         isActive: true, // ✅ DEFAULT ACTIVE
@@ -142,7 +147,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       await setDoc(userDocRef, userData);
 
-      if (role === 'mechanic') {
+      if (safeRole === 'mechanic') {
         await setDoc(doc(db, 'mechanics', firebaseUser.uid), {
           isAvailable: false,
           rating: 0,
@@ -170,13 +175,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       formData.password
     );
     const uid = userCredential.user.uid;
+    const safeRole = selfRegisterRole(formData.role);
 
     const newUser: User = {
       id: uid,
       email: formData.email,
       fullName: formData.fullName,
       phone: formData.phone,
-      role: formData.role as any,
+      role: safeRole,
       createdAt: new Date().toISOString(),
       isActive: true, // ✅ DEFAULT ACTIVE
       accountStatus: 'active', // ✅ DEFAULT ACTIVE
@@ -184,7 +190,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     await setDoc(doc(db, 'users', uid), newUser);
 
-    if (formData.role === 'mechanic') {
+    if (safeRole === 'mechanic') {
       await setDoc(doc(db, 'mechanics', uid), {
         isAvailable: false,
         rating: 0,

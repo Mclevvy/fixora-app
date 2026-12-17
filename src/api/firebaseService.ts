@@ -5,7 +5,8 @@ import {
 import {
   EmailAuthProvider, reauthenticateWithCredential, updatePassword, sendPasswordResetEmail,
 } from 'firebase/auth';
-import { auth, db } from '../firebase';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { auth, db, storage } from '../firebase';
 import {
   Mechanic, Booking, Review, ChatMessage, InventoryItem, BookingStatus, User, Vehicle, MechanicStatus,
 } from '../types';
@@ -533,29 +534,15 @@ export const deleteUserAccount = async (userId: string, role: string): Promise<v
   }
 };
 
-// ✅ BAGONG DAGDAG PARA SA IMGBB UPLOAD
 export const uploadProfilePicture = async (userId: string, file: File): Promise<string> => {
+  if (auth.currentUser?.uid !== userId) throw new Error('Not authorized to update this profile picture.');
   try {
-    const formData = new FormData();
-    formData.append('image', file);
-    //API NG IMAGE UPLOAD
-    // ⚠️ PALITAN ITO NG API KEY MO GALING SA IMGBB.COM
-    const IMGBB_API_KEY = '18181ce218f2f62e972e050b1c5eec1e'; 
-    
-    //IMAGE
-    const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-      method: 'POST',
-      body: formData,
-    });
-    
-    const data = await response.json();
-    if (!data.success) throw new Error('ImgBB upload failed');
+    const storageRef = ref(storage, `profileImages/${userId}/${Date.now()}_${file.name}`);
+    await uploadBytes(storageRef, file, { contentType: file.type });
+    const downloadURL = await getDownloadURL(storageRef);
 
-    const downloadURL = data.data.url;
-    
-    // I-save ang URL sa Firestore users collection
     await updateDoc(doc(db, 'users', userId), { profileImage: downloadURL });
-    
+
     return downloadURL;
   } catch (error) {
     console.error('Error uploading profile picture:', error);
